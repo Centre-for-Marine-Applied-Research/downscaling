@@ -1,0 +1,121 @@
+---
+title: "CMAR Temperature Data" 
+author: Danielle Dempsey 
+format: 
+  html: 
+    toc: true 
+    toc-depth: 3 
+embed-resources: true
+dpi: 600 
+echo: false
+editor_options:
+  chunk_output_type: console
+---
+
+```{r}
+#| include: false
+
+#library(data.table)
+library(dplyr)
+#library(DT)
+library(ggplot2)
+#library(googlesheets4)
+library(here)
+library(leaflet)
+#library(qaqcmar)
+library(sensorstrings)
+library(sf)
+#library(tgc)
+
+source(here("functions/add_map_layers.R"))
+source(here("functions/subchunkify.R"))
+
+theme_set(theme_light())
+
+dat <- readRDS(here("data/cmar_daily_temperature.RDS")) |> 
+  rename(
+    sensor_depth_at_low_tide_m = depth,
+   date_utc = year_month_day_utc
+  )
+
+st_locations <- readRDS(here("data/cmar_station_metadata.RDS")) |> 
+  distinct(station, .keep_all = TRUE)
+  
+```
+
+# CMAR Temperature Stations
+```{r}
+
+leaflet(st_locations) %>% 
+  addProviderTiles(providers$Esri.OceanBasemap) |> 
+  addCircleMarkers(
+    fillColor = "#1b9e77",
+    lng = ~longitude, lat = ~latitude,
+    label = ~ station,
+    weight = 1,
+    color = "black",
+    fillOpacity = 0.75,
+    radius = 4
+  ) 
+```
+
+
+# Daily Temperature Data
+
+```{r}
+#| results: "asis"
+#| message: false
+#| label: stations-temperature
+
+
+counties <- sort(unique(st_locations$county))
+
+# stations <- st_locations %>% 
+#   arrange(county, waterbody, station) %>% 
+#   distinct(station) %>% 
+#   pull(station)
+
+#k <- "stations"
+
+for(i in seq_along(county)){
+
+  county_i <- counties[i]
+
+  stations_i <- st_locations |> 
+    filter(county == county_i) |> 
+    arrange(station) |> 
+    pull(station) 
+
+  cat('\n##', paste(county_i, '\n'))
+
+  for(j in seq_along(stations_i)){
+    
+    station_j <- stations_i[j]
+    
+    dat_j <- dat %>%
+      filter(station == station_j) %>% 
+      ss_convert_depth_to_ordered_factor() 
+    
+    pal <- ss_get_colour_palette(dat_j)
+    
+    cat('\n###', paste(station_j, '\n'))
+    
+    p <- ggplot(
+      dat_j, 
+      aes(date_utc, mean_temperature, col = sensor_depth_at_low_tide_m)
+    ) +
+      geom_line(linewidth = 1) +
+      scale_x_date(date_labels = "%Y-%m-%d") +
+      scale_y_continuous("Temperature (\U00B0 C)") +
+      scale_colour_manual("Depth (m)", values = pal) +
+      guides(color = guide_legend(override.aes = list(size = 5))) +
+      theme(axis.title.x = element_blank())
+    
+    p
+    subchunkify(p, fig_height = 2, fig_width = 8.5)
+  }
+}
+
+```
+
+
