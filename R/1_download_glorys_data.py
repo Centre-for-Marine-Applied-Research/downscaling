@@ -1,0 +1,36 @@
+from pathlib import Path
+
+import copernicusmarine
+
+# ------------------------------------------------------------------
+# Configuration
+# ------------------------------------------------------------------
+
+OUTPUT_DIR = Path("data-raw/glorys")
+#OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Nova Scotia bounding box
+MIN_LON = -68
+MAX_LON = -58
+MIN_LAT = 43 # changing this from the original 42
+MAX_LAT = 47
+
+START_DATE = "2019-01-01T00:00:00"
+END_DATE   = "2026-12-31T23:59:59"
+
+# ------------------------------------------------------------------
+# Download
+# ------------------------------------------------------------------
+
+copernicusmarine.subset(
+    dataset_id="cmems_mod_glo_phy_my_0.083deg_P1D-m",
+    variables=["thetao"],
+    minimum_longitude=MIN_LON,
+    maximum_longitude=MAX_LON,
+    minimum_latitude=MIN_LAT,
+    maximum_latitude=MAX_LAT,
+    start_datetime=START_DATE,
+    end_datetime=END_DATE,
+    output_directory=str(OUTPUT_DIR)
+)
+
