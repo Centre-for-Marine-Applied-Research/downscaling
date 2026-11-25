@@ -3,6 +3,7 @@ library(googlesheets4)
 library(here)
 library(lubridate)
 library(purrr)
+library(readr)
 library(readxl)
 library(rerddap)
 library(sensorstrings)
@@ -92,6 +93,7 @@ st_coords <- read_sheet(
 ) |>
   filter(
     !grepl("BDLS", station),
+    !(station %in% excluded_stations),
     station_classification == "coastal"
   ) |>
   ss_convert_coords_from_ddm_to_dd() |>
@@ -140,7 +142,9 @@ y <- data.frame(station = setdiff(metadata$station, dat$station))
 metadata <- metadata |>
   filter(station %in% unique(dat$station))
 
-saveRDS(metadata, here("data/cmar_station_metadata.RDS"))
+# csv so can read into python
+write_csv(metadata, here("data/cmar_stations_metadata.csv"))
+#saveRDS(metadata, here("data/cmar_station_metadata.RDS"))
 
 # benchmark --------------------------------------------------------------
 
