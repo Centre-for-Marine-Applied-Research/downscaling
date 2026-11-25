@@ -15,28 +15,20 @@ editor_options:
 ```{r}
 #| include: false
 
-#library(data.table)
 library(dplyr)
-#library(DT)
+library(DT)
 library(ggplot2)
-#library(googlesheets4)
 library(here)
 library(leaflet)
-#library(qaqcmar)
 library(sensorstrings)
 library(sf)
-#library(tgc)
 
-source(here("functions/add_map_layers.R"))
 source(here("functions/subchunkify.R"))
 
 theme_set(theme_light())
 
 dat <- readRDS(here("data/cmar_daily_temperature.RDS")) |> 
-  rename(
-    sensor_depth_at_low_tide_m = depth,
-   date_utc = year_month_day_utc
-  )
+  mutate(sensor_depth_at_low_tide_m = depth)
 
 st_locations <- readRDS(here("data/cmar_station_metadata.RDS")) |> 
   distinct(station, .keep_all = TRUE)
@@ -59,6 +51,18 @@ leaflet(st_locations) %>%
   ) 
 ```
 
+# Sensor Depths
+
+```{r}
+dat |> 
+  count(station, depth) |> 
+  datatable(rownames = FALSE, options = list(paging = FALSE))
+```
+
+# Number of Observations
+
+
+
 
 # Daily Temperature Data
 
@@ -70,14 +74,7 @@ leaflet(st_locations) %>%
 
 counties <- sort(unique(st_locations$county))
 
-# stations <- st_locations %>% 
-#   arrange(county, waterbody, station) %>% 
-#   distinct(station) %>% 
-#   pull(station)
-
-#k <- "stations"
-
-for(i in seq_along(county)){
+for(i in seq_along(counties)){
 
   county_i <- counties[i]
 
@@ -104,15 +101,16 @@ for(i in seq_along(county)){
       dat_j, 
       aes(date_utc, mean_temperature, col = sensor_depth_at_low_tide_m)
     ) +
-      geom_line(linewidth = 1) +
+      #geom_line(linewidth = 1) +
+      geom_point(size = 0.25) +
       scale_x_date(date_labels = "%Y-%m-%d") +
       scale_y_continuous("Temperature (\U00B0 C)") +
-      scale_colour_manual("Depth (m)", values = pal) +
-      guides(color = guide_legend(override.aes = list(size = 5))) +
-      theme(axis.title.x = element_blank())
+     # scale_colour_manual("Depth (m)", values = pal) +
+     # guides(color = guide_legend(override.aes = list(size = 5))) +
+    #  theme(axis.title.x = element_blank())
     
-    p
-    subchunkify(p, fig_height = 2, fig_width = 8.5)
+    subchunkify(p, fig_height = 3, fig_width = 8.5, label = station_j,
+                out_width = "100%")
   }
 }
 
