@@ -7,8 +7,9 @@ library(readxl)
 library(rerddap)
 library(sensorstrings)
 
-# could add a filter for depth_crosscheck, but that would exclude whole deployments
 # could filter for time series length and/or number of observations per day
+# might need to standardize depths
+# also consider combining stations like Madeline Point and Madeline Point 1
 
 cols_to_keep <- c(
   "waterbody",
@@ -21,6 +22,17 @@ cols_to_keep <- c(
 
 cmar_ids <- read.csv(here("data-raw/cmar_dataset_ids.csv"))
 
+excluded_stations <- c(
+  # inland station
+  "Hourglass Lake", "Piper Lake", "Sissiboo", "Sissiboo River",
+  # Bras D'Or Lakes stations
+  "0814x E", "0814x W", "Deep Basin", "Denys Basin E", "Denys Basin W",
+  "Great Bras d'Or Channel NE-E", "Great Bras d'Or Channel NE-W",
+  "Great Bras d'Or Channel SW-E", "Great Bras d'Or Channel SW-W",
+  "Little Bras d'Or Channel", "Little Narrows N", "Little Narrows S"
+  
+)
+
 import_and_summarise_data <- function(dataset_id) {
   dat <- tabledap(
     info(dataset_id, url = "https://cioosatlantic.ca/erddap"),
@@ -28,15 +40,20 @@ import_and_summarise_data <- function(dataset_id) {
   ) |>
     mutate(
       year_utc = year(time),
-      year_month_day_utc = as_date(time)
+      date_utc = as_date(time)
     ) |>
     filter(
       qc_flag_temperature != "Fail",
       year_utc >= 2018,
-      !(station %in% c("Hourglass Lake", "Piper Lake", "Sissiboo", "Sissiboo River"))
+      # sometimes sensor measurements are offset slightly in time,
+      # e.g., 2026-11-27 16:13:11 for temperature and 2026-11-27 16:13:12 for
+      # the other variable (do, salinity, depth). This creates an NaN in the 
+      # temperature column. Remove here
+      !is.nan(temperature), 
+      !(station %in% excluded_stations)
     ) |>
     summarise(
-      .by = c(waterbody, station, depth, year_month_day_utc),
+      .by = c(waterbody, station, depth, date_utc),
       mean_temperature = mean(temperature),
       med_temepature = median(temperature),
       min_temeprature = min(temperature),
@@ -45,10 +62,11 @@ import_and_summarise_data <- function(dataset_id) {
     )
 }
 
+# takes approx 30 mins to run
 dat <- map(cmar_ids$dataset_id, import_and_summarise_data) |>
   bind_rows()
 
-saveRDS(dat_df, here("data/cmar_daily_temperature.rds"))
+saveRDS(dat, here("data/cmar_daily_temperature.rds"))
 
 dat <- readRDS(here("data/cmar_daily_temperature.rds"))
 
@@ -75,8 +93,8 @@ st_coords <- read_sheet(
   filter(
     !grepl("BDLS", station),
     station_classification == "coastal"
-  ) |> 
-  ss_convert_coords_from_ddm_to_dd() |> 
+  ) |>
+  ss_convert_coords_from_ddm_to_dd() |>
   select(station, latitude, longitude)
 
 
@@ -106,7 +124,7 @@ metadata <- read_excel(
   filter(
     !(waterbody %in% c("Bras D'Or Lakes", "Great Bras d'Or Channel", "bucket")),
     !grepl("BDLS", station),
-    !(station %in% c("Hourglass Lake", "Piper Lake", "Sissiboo")),
+    !(station %in% excluded_stations),
     !is.na(station)
   ) |>
   distinct() |>
@@ -116,10 +134,10 @@ metadata <- read_excel(
 x <- setdiff(dat$station, metadata$station)
 
 # stations that are in metadata but not dat
-# these are mostly old or so new the data is published yet
+# these are mostly old or so new the data is not published yet
 y <- data.frame(station = setdiff(metadata$station, dat$station))
 
-metadata <- metadata |> 
+metadata <- metadata |>
   filter(station %in% unique(dat$station))
 
 saveRDS(metadata, here("data/cmar_station_metadata.RDS"))

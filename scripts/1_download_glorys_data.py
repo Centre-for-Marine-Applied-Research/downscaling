@@ -10,9 +10,9 @@ OUTPUT_DIR = Path("data-raw/glorys")
 #OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 # Nova Scotia bounding box
-MIN_LON = -68
-MAX_LON = -58
-MIN_LAT = 43 # changing this from the original 42
+MIN_LON = -67 # -68
+MAX_LON = -59 # -58
+MIN_LAT = 43 # changed this from the original 42
 MAX_LAT = 47
 
 START_DATE = "2019-01-01T00:00:00"
@@ -34,3 +34,4 @@ copernicusmarine.subset(
     output_directory=str(OUTPUT_DIR)
 )
 
+print("download complete")
