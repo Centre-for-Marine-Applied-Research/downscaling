@@ -118,3 +118,12 @@ dups = station_meta.groupby(
 
 # export station and grid coordinates
 station_meta.to_csv("data/station_model_coordinates.csv", index=False)
+
+# valid depths
+valid_depths = (
+    st_locations.thetao
+    .isel(time=0)
+    .dropna("depth")
+    .depth
+    .values
+)
