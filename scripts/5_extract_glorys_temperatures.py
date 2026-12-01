@@ -5,7 +5,7 @@ import xarray as xr
 
 # import glorys data
 ds = xr.open_dataset(
-    "data-raw/glorys/cmems_mod_glo_phy_my_0.083deg_P1D-m_thetao_67.00W-59.00W_43.00N-47.00N_0.49-5727.92m_2019-01-01-2026-10-27.nc"
+    "data/2_glorys_temperature/cmems_mod_glo_phy_my_0.083deg_P1D-m_thetao_67.00W-59.00W_43.00N-47.00N_0.49-5727.92m_2019-01-01-2026-10-27.nc"
 )
 
 # Read station lookup table
@@ -45,7 +45,7 @@ glorys_stations = xr.concat(
 
 # Save to netCDF
 glorys_stations.to_netcdf(
-    "data/glorys_station_temperatures.nc"
+    "data/4_glorys_station_temperatures.nc"
 )
 
 print(glorys_stations)
