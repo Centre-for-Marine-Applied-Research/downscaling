@@ -1,0 +1,123 @@
+---
+title: "CMAR Temperature Daily Standard Deviation" 
+author: Danielle Dempsey 
+format: 
+  html: 
+    toc: true 
+    toc-depth: 3 
+embed-resources: true
+dpi: 600 
+echo: false
+message: false
+warning: false
+editor_options:
+  chunk_output_type: console
+---
+
+```{r}
+#| include: false
+
+library(data.table)
+library(dplyr)
+library(DT)
+library(ggplot2)
+library(here)
+library(htmltools)
+library(leaflet)
+library(plotly)
+library(sensorstrings)
+library(sf)
+library(tidyr)
+
+source(here("functions/subchunkify.R"))
+
+theme_set(theme_light())
+
+dat <- fread(here("data/1_cmar_daily_temperature.csv"), data.table = FALSE) |> 
+  mutate(sensor_depth_at_low_tide_m = depth) 
+
+st_locations <- fread(here("data/1_cmar_stations_metadata.csv")) |> 
+  distinct(station, .keep_all = TRUE)
+
+# ensures the Plotly JS dependencies are loaded being called in the loop
+htmltools::tagList(plot_ly(x = rnorm(10), type = "histogram"))
+```
+
+# CMAR Temperature Stations
+```{r}
+
+leaflet(st_locations) %>% 
+  addProviderTiles(providers$Esri.OceanBasemap) |> 
+  addCircleMarkers(
+    fillColor = "#1b9e77",
+    lng = ~longitude, lat = ~latitude,
+    label = ~ station,
+    weight = 1,
+    color = "black",
+    fillOpacity = 0.75,
+    radius = 4
+  ) 
+```
+
+# Daily Temperature Data
+
+```{r}
+#| results: "asis"
+#| label: stations-temperature
+
+counties <- sort(unique(st_locations$county))
+
+for(i in seq_along(counties)){
+
+  county_i <- counties[i]
+
+  stations_i <- st_locations |> 
+    filter(county == county_i) |> 
+    arrange(station) |> 
+    pull(station) 
+
+  cat('\n##', paste(county_i, '\n'))
+
+  for(j in seq_along(stations_i)){
+    
+    station_j <- stations_i[j]
+    
+    dat_j <- dat %>%
+      filter(station == station_j) %>% 
+      ss_convert_depth_to_ordered_factor() 
+    
+    dat_j <- dat_j |>
+      group_by(sensor_depth_at_low_tide_m) |>
+      # add missing dates so a line doesn't connect data gaps
+      tidyr::complete(
+        date_utc = seq(min(dat_j$date_utc), max(dat_j$date_utc), by = "1 day")
+      )
+
+    pal <- ss_get_colour_palette(dat_j)
+    
+    cat('\n###', paste(station_j, '\n'))
+    
+    p <- ggplot(
+      dat_j, 
+      aes(date_utc, sd_temperature, col = sensor_depth_at_low_tide_m)
+    ) +
+      geom_line(linewidth = 1) +
+      #geom_point(size = 0.25) +
+      scale_x_date(date_labels = "%Y-%m-%d") +
+      scale_y_continuous("Standard Deviation (\U00B0 C)") +
+      scale_colour_manual("Depth (m)", values = pal) +
+      guides(color = guide_legend(override.aes = list(size = 5))) +
+      theme(axis.title.x = element_blank())
+    
+    print(htmltools::tagList(ggplotly(p)))
+      # subchunkify(
+      #   p,
+      #   fig_height = 3, 
+      #   fig_width = 8.5, 
+      #   label = station_j, 
+      #   out_width = "100%")
+  }
+}
+```
+
+
