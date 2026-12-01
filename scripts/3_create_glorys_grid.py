@@ -9,7 +9,7 @@ from shapely.geometry import Polygon
 PROJECT_ROOT = "C:\\Users\\Danielle Dempsey\\Desktop\\RProjects\\analyses\\downscaling"
 
 static_ds = xr.open_dataset(
-    "data-raw/glorys/cmems_mod_glo_phy_my_0.083deg_static_multi-vars_67.00W-59.00W_43.00N-47.00N_0.49-5727.92m.nc"
+    "data/2_glorys/cmems_mod_glo_phy_my_0.083deg_static_multi-vars_67.00W-59.00W_43.00N-47.00N_0.49-5727.92m.nc"
 )
 
 print(static_ds)
@@ -74,12 +74,11 @@ glorys_grid = gpd.GeoDataFrame(
 )
 
 glorys_grid.to_file(
-    "data/glorys_grid/glorys_static_grid.shp"
+    "data/3_glorys_grid/glorys_static_grid.shp"
 )
 
 
-
-
+# prelim plot
 fig, ax = plt.subplots(figsize=(10, 8))
 
 deptho.plot(
@@ -97,7 +96,3 @@ glorys_grid.plot(
 )
 
 plt.title("GLORYS Bathymetry and Grid")
-plt.show()
-
-print(static_ds.longitude.min().values)
-print(static_ds.longitude.max().values)
