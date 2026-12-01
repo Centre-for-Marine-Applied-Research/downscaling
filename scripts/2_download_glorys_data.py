@@ -1,14 +1,13 @@
 from pathlib import Path
 
 import copernicusmarine
-import xarray
 
 # ------------------------------------------------------------------
 # Configuration
 # ------------------------------------------------------------------
 
-OUTPUT_DIR = Path("data-raw/glorys")
-#OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+PROJECT_ROOT = "C:\\Users\\Danielle Dempsey\\Desktop\\RProjects\\analyses\\downscaling"
+OUTPUT_DIR = Path("data/2_glorys")
 
 # Nova Scotia bounding box
 MIN_LON = -67 # -68
@@ -41,9 +40,6 @@ copernicusmarine.subset(
     end_datetime=END_DATE,
     output_directory=str(OUTPUT_DIR)
 )
-
-# print("download complete")
-
 
 # ------------------------------------------------------------------
 # Download static data
