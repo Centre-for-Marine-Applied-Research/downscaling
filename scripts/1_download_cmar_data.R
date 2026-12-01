@@ -1,3 +1,30 @@
+# Downloads cmar temperature data from the CIOOS ERDAPP
+# Filters for 2018 - current and excludes qc flags of "Fail"
+# Calculates daily statistics for each station and depth
+# Filters out days with few observations (see Quality Control below)
+# Exports summary data
+
+# Metadata - must be connected to Perennia vpn and have access to CMAR google drive
+# Compiles station metadata from STRING TRACKING and deployment metadata sheet
+# Exports metadata
+
+# Export as csv files so easy to read into Python
+
+# Quality Control
+# usually, aquameasure sensors record every 10 mins (144 obs/day),
+# hobos record every 15 mins (96 obs per day) and vr2s record every 60 mins (24 obs/day).
+# However, there are cases where sensors were recording on different
+# intervals, eg, hobos were recording every 60 mins
+# For QC - filter out days with fewer than 23 observations
+# Flag days with fewer than 0.75 x expected number of observations
+
+# **consider combining stations like Madeline Point and Madeline Point 1**
+## --> currently, Madeline Point, Rook Island, etc. are dropped because
+## data is before 2018
+
+# ** consider filtering stations with < 1 - 2 years of data
+## Consider interpolating to fill gaps?
+
 library(dplyr)
 library(googlesheets4)
 library(here)
@@ -8,80 +35,59 @@ library(readxl)
 library(rerddap)
 library(sensorstrings)
 
-# could filter for time series length and/or number of observations per day
-# might need to standardize depths
-# also consider combining stations like Madeline Point and Madeline Point 1
+source(here("functions/import_and_summarise_cmar_data.R"))
+source(here("functions/excluded_stations.R"))
 
+# the dataset ids used by NS Open Data Portal and CIOOS
+cmar_ids <- read.csv(here("data-raw/cmar_dataset_ids.csv"))
+
+# columns to pull from cioos
 cols_to_keep <- c(
   "waterbody",
   "station",
   "time",
   "depth",
+  "sensor_type",
   "temperature",
   "qc_flag_temperature"
 )
 
-cmar_ids <- read.csv(here("data-raw/cmar_dataset_ids.csv"))
+# typical sample rate and number of samples per day for each sensor type
+n_obs_expected <- data.frame(
+  sensor_type = c("aquameasure", "hobo", "tidbit", "vr2ar"),
+  sample_rate_mins = c(10, 15, 15, 60),
+  n_obs_24_hours = c(144, 96, 96, 24)
+) |>
+  mutate(min_n_obs = n_obs_24_hours * 0.75)
 
-excluded_stations <- c(
-  # inland station
-  "Hourglass Lake", "Piper Lake", "Sissiboo", "Sissiboo River",
-  # Bras D'Or Lakes stations
-  "0814x E", "0814x W", "Deep Basin", "Denys Basin E", "Denys Basin W",
-  "Great Bras d'Or Channel NE-E", "Great Bras d'Or Channel NE-W",
-  "Great Bras d'Or Channel SW-E", "Great Bras d'Or Channel SW-W",
-  "Little Bras d'Or Channel", "Little Narrows N", "Little Narrows S"
-  
-)
 
-import_and_summarise_data <- function(dataset_id) {
-  dat <- tabledap(
-    info(dataset_id, url = "https://cioosatlantic.ca/erddap"),
-    fields = cols_to_keep # about 2x faster than reading in all columns
-  ) |>
-    mutate(
-      year_utc = year(time),
-      date_utc = as_date(time)
-    ) |>
-    filter(
-      qc_flag_temperature != "Fail",
-      year_utc >= 2018,
-      # sometimes sensor measurements are offset slightly in time,
-      # e.g., 2026-11-27 16:13:11 for temperature and 2026-11-27 16:13:12 for
-      # the other variable (do, salinity, depth). This creates an NaN in the 
-      # temperature column. Remove here
-      !is.nan(temperature), 
-      !(station %in% excluded_stations)
-    ) |>
-    summarise(
-      .by = c(waterbody, station, depth, date_utc),
-      mean_temperature = mean(temperature),
-      med_temepature = median(temperature),
-      min_temeprature = min(temperature),
-      max_temperature = max(temperature),
-      n_obs = n()
-    )
-}
+# import and summarize data -----------------------------------------------
 
 # takes approx 30 mins to run
-dat <- map(cmar_ids$dataset_id, import_and_summarise_data) |>
+dat <- map(cmar_ids$dataset_id, import_and_summarise_cmar_data) |>
   bind_rows()
 
-saveRDS(dat, here("data/cmar_daily_temperature.rds"))
+# filter ---------------------------------------
 
-dat <- readRDS(here("data/cmar_daily_temperature.rds"))
+dat_out <- dat |>
+  left_join(n_obs_expected, by = "sensor_type") |>
+  # can be missing 1 obs
+  filter(n_obs >= 23) |>
+  mutate(
+    qc_flag = if_else(n_obs < min_n_obs, "Suspect/Of Interest", "Pass"),
+    station = if_else(station == "193", "0193", station)
+  ) |>
+  select(-c(sample_rate_mins, n_obs_24_hours)) |>
+  arrange(waterbody, station, depth, date_utc)
+
+# export ------------------------------------------------------------------
+
+# use csv so can be read into python
+write_csv(dat_out, here("data/1_cmar_daily_temperature.csv"))
+
+#dat <- read_csv(here("data/cmar_daily_temperature.csv"))
 
 # metadata ---------------------------------------------------------------
-# this is missing some older stations
-# st_coords <- read_excel(
-#   path = "R:/tracking_sheets/metadata_tracking/water_quality_deployment_tracking.xlsx",
-#   sheet = "station_waterbody_county"
-# ) |>
-#   filter(
-#     !(is.na(latitude) & is.na(longitude)),
-#     !(station == "1442" & is.na(lease_num))
-#   ) |>
-#   select(station, lease_num, latitude, longitude)
 
 link <- "https://docs.google.com/spreadsheets/d/1a3QvJsvwr4dd64g3jxgewRtfutIpsKjT2yrMEAoxA3I/edit?gid=1945519011#gid=1945519011"
 
@@ -133,18 +139,17 @@ metadata <- read_excel(
   full_join(st_coords)
 
 # stations in dat but not metadata
-x <- setdiff(dat$station, metadata$station)
+x <- setdiff(dat_out$station, metadata$station)
 
 # stations that are in metadata but not dat
 # these are mostly old or so new the data is not published yet
-y <- data.frame(station = setdiff(metadata$station, dat$station))
+y <- data.frame(station = sort(setdiff(metadata$station, dat_out$station)))
 
 metadata <- metadata |>
-  filter(station %in% unique(dat$station))
+  filter(station %in% unique(dat_out$station))
 
 # csv so can read into python
-write_csv(metadata, here("data/cmar_stations_metadata.csv"))
-#saveRDS(metadata, here("data/cmar_station_metadata.RDS"))
+write_csv(metadata, here("data/1_cmar_stations_metadata.csv"))
 
 # benchmark --------------------------------------------------------------
 
