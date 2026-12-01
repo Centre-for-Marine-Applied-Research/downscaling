@@ -8,6 +8,8 @@ excluded_stations <- c(
   "Sissiboo River",
   
   # Bras D'Or Lakes stations
+  "0193",
+  "193",
   "0814x E",
   "0814x W",
   "Aberdeen",
