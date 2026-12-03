@@ -1,3 +1,6 @@
+# import sys
+# print(sys.executable)
+
 from pathlib import Path
 
 import copernicusmarine
