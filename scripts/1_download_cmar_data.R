@@ -25,6 +25,8 @@
 # ** consider filtering stations with < 1 - 2 years of data
 ## Consider interpolating to fill gaps?
 
+# maybe also filter out anything attached to gear
+
 library(dplyr)
 library(googlesheets4)
 library(here)
@@ -85,7 +87,7 @@ dat_out <- dat |>
 # use csv so can be read into python
 write_csv(dat_out, here("data/1_cmar_daily_temperature.csv"))
 
-#dat <- read_csv(here("data/cmar_daily_temperature.csv"))
+#dat_out <- read_csv(here("data/1_cmar_daily_temperature.csv"))
 
 # metadata ---------------------------------------------------------------
 
@@ -103,7 +105,7 @@ st_coords <- read_sheet(
     station_classification == "coastal"
   ) |>
   ss_convert_coords_from_ddm_to_dd() |>
-  select(station, latitude, longitude)
+  select(county, waterbody, station, latitude, longitude)
 
 
 metadata <- read_excel(
@@ -136,9 +138,9 @@ metadata <- read_excel(
     !is.na(station)
   ) |>
   distinct() |>
-  full_join(st_coords)
+  full_join(st_coords, by = join_by(station, waterbody, county))
 
-# stations in dat but not metadata
+# stations in dat_out but not metadata
 x <- setdiff(dat_out$station, metadata$station)
 
 # stations that are in metadata but not dat
