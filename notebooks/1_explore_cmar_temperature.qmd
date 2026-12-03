@@ -110,14 +110,6 @@ for(i in seq_along(counties)){
       theme(axis.title.x = element_blank())
     
     print(htmltools::tagList(ggplotly(p)))
-    
-      # subchunkify(
-      #   p,
-      #   fig_height = 3, 
-      #   fig_width = 8.5, 
-      #   label = station_j, 
-      #   out_width = "100%")
-    
   }
 }
 ```
