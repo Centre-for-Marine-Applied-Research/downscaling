@@ -5,19 +5,41 @@ import xarray as xr
 
 PROJECT_ROOT = "C:\\Users\\Danielle Dempsey\\Desktop\\RProjects\\analyses\\downscaling"
 
+# import station locations
+st_locations = pd.read_csv("data/1_cmar_stations_metadata.csv")
+st_locations = st_locations[['station', 'latitude', 'longitude']].drop_duplicates()
+
 # import glorys data
 ds = xr.open_dataset(
     "data/2_glorys/cmems_mod_glo_phy_my_0.083deg_P1D-m_thetao_67.00W-59.00W_43.00N-47.00N_0.49-5727.92m_2019-01-01-2026-10-27.nc"
 )
 
-# import station locations
-st_locations = pd.read_csv("data/1_cmar_stations_metadata.csv")
-st_locations = st_locations[['station', 'latitude', 'longitude']].drop_duplicates()
+# wet cells: cells with temperature at any depths in the water column
+valid = ~(             # ~ is the NOT operator
+    ds["thetao"]       # temperature data
+    .isel(time=0)      # first day (since wet cells don't change over time in GLORYS)
+    .isnull()          # converts the temperatures to TRUE if Null, FALSE if a value
+    .all(dim="depth")  # only keep depth dimension
+)
+
+# coordinates of wet cells
+# makes a grid of latitude and longitude of the cell centres
+lat2d, lon2d = np.meshgrid(
+    ds.latitude.values,
+    ds.longitude.values,
+    indexing="ij"
+)
+
+valid_lat = lat2d[valid.values]
+valid_lon = lon2d[valid.values]
+
+# Original GLORYS grid indices for the wet cells
+valid_idx = np.argwhere(valid.values)
 
 # function to find nearest grid cell and calculate distance
 def find_glorys_cell(ds, station, lat, lon):
     """
-    Find nearest GLORYS grid cell for a station.
+    Find nearest GLORYS wet cell for a station.
 
     Parameters
     ----------
@@ -35,49 +57,43 @@ def find_glorys_cell(ds, station, lat, lon):
     dict
         Metadata about selected grid cell
     """
+    # Approximate distance (km) to each grid cell centre
+    # (there are better ways to do this if for 10,000s of cells, but since we only have
+    # ~3,000 cells it is not too slow to calculate distance to each cell)
 
-    # Convert to GLORYS longitude convention
-    lon_glorys = lon #if lon >= 0 else lon + 360
-
-    # Select nearest model cell
-    point = ds.sel(
-        latitude=lat,
-        longitude=lon_glorys,
-        method="nearest"
-    )
-
-    model_lat = float(point.latitude)
-    model_lon = float(point.longitude)
-
-    # Approximate distance (km)
     # 1 degree of latitude is about 110.57 km at the equator and 111.70 km at the poles.
-    lat_km = 111.0 * (model_lat - lat)
+    lat_km = 111.0 * (valid_lat - lat)
     # Longitude lines converge toward the poles, so 1° of longitude shrinks from 
     # ~111.3 km at the equator (0°) to ~71.7 km at 50° and 0 km at the poles (90°)
     lon_km = (
         111.0
         * np.cos(np.deg2rad(lat))
-        * (model_lon - lon_glorys)
+        * (valid_lon - lon)
     )
 
-# pythagoran theorem to get datance in km between points
+    # pythagoran theorem to get datance in km between station and cell centres
     distance_km = np.sqrt(lat_km**2 + lon_km**2)
 
-    index_lat = ds.latitude.to_index().get_indexer(
-    [model_lat])[0]
+    # index of minimum value
+    nearest = np.argmin(distance_km)
 
-    index_lon = ds.longitude.to_index().get_indexer(
-    [model_lon])[0]
+    model_lat = valid_lat[nearest]
+    model_lon = valid_lon[nearest]
+
+    index_lat = valid_idx[nearest, 0] # col 1 = latitude index
+    index_lon = valid_idx[nearest, 1] # col 2 = longitude index
+
+    distance_km = distance_km[nearest]
 
     return {
         "station_id": station,
         "station_lat": lat,
         "station_lon": lon,
-        "model_lat": model_lat,
-        "model_lon": model_lon,
-        "distance_km": distance_km,
-        "index_lat": index_lat,
-        "index_lon": index_lon
+        "model_lat": model_lat.round(6),
+        "model_lon": model_lon.round(6),
+        "distance_km": float(distance_km.round(3)),
+        "index_lat": int(index_lat),
+        "index_lon": int(index_lon)
     }
 
 # meta = find_glorys_cell(
@@ -104,14 +120,6 @@ for _, row in st_locations.iterrows():
     results.append(meta)
 
 station_meta = pd.DataFrame(results)
-
-station_meta.head()
-
-# some stations get mapped to the same glorys cell
-# this is probably fine, but will duplicate some data extracted
-dups = station_meta.groupby(
-    ["model_lat", "model_lon"]
-).size().sort_values(ascending=False)
 
 # export station and grid coordinates
 station_meta.to_csv("data/4_station_model_coordinates.csv", index=False)
